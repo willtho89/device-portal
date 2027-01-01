@@ -1,6 +1,8 @@
 export function createStore(db) {
   db.exec(`PRAGMA journal_mode=WAL;
  CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY,doc TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS retired_requests(hash TEXT PRIMARY KEY);
+ CREATE TABLE IF NOT EXISTS retired_peers(hash TEXT PRIMARY KEY);
  CREATE TABLE IF NOT EXISTS audit(at TEXT,actor TEXT,event TEXT,target TEXT);
  CREATE TABLE IF NOT EXISTS keys(id TEXT PRIMARY KEY,hash TEXT UNIQUE,device TEXT,scope TEXT,expires INTEGER,revoked INTEGER DEFAULT 0);
  CREATE TABLE IF NOT EXISTS paused(kind TEXT PRIMARY KEY);`);

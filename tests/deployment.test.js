@@ -68,7 +68,7 @@ test("publication requires a new release tag, green main and unchanged old image
     jobs: { publish },
   } = parse(readFileSync(".github/workflows/ci.yml", "utf8"));
   assert.ok(
-    publish.if.includes("refs/tags/v0.0.2") &&
+    publish.if.includes("refs/tags/v0.0.3") &&
       publish.if.includes("!github.event.forced"),
   );
   const script = publish.steps.find((step) =>
@@ -77,7 +77,7 @@ test("publication requires a new release tag, green main and unchanged old image
   assert.ok(
     script.includes("Verified $IMAGE") &&
       script.indexOf("Verified $IMAGE") <
-        script.indexOf("gh release create v0.0.2 --verify-tag"),
+        script.indexOf("gh release create v0.0.3 --verify-tag"),
   );
   assert.ok(
     script.includes("branch=main&event=push&head_sha=") &&

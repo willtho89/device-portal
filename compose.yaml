@@ -17,6 +17,7 @@ services:
           create_host_path: false
     environment:
       PUBLIC_URL: ${PUBLIC_URL:-https://profile.example.org}
+      PORTAL_SESSION_MINUTES: "${PORTAL_SESSION_MINUTES-240}"
       OIDC_ISSUER: ${OIDC_ISSUER:?Set the exact Authentik issuer}
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:?Set the OIDC client ID}
       ADMIN_GROUP: ${ADMIN_GROUP:-}

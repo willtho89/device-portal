@@ -4,7 +4,7 @@ German mobile self-service for personally managed iPhones and iPads. One Authent
 
 ## Getting started
 
-Use Node.js 24, npm, Git, Bash and OpenSSL 3. From a clean checkout, run:
+Use Node.js 24, npm, Git, Bash, Info-ZIP funzip and OpenSSL 3. From a clean checkout, run:
 
 ```sh
 npm ci --include=dev --ignore-scripts
@@ -17,7 +17,7 @@ Tests use synthetic identities, temporary keys and mock upstreams. They do not n
 ## Configuration
 
 1. Read the [deployment checklist](docs/operations.md#deployment-gate) before provisioning devices. Configure a confidential Authentik client with PKCE and an exact HTTPS callback.
-2. Set `PUBLIC_URL`, `OIDC_ISSUER` and `OIDC_CLIENT_ID` in an untracked environment file. Set `SECRETS_DIR` to a protected directory outside the checkout containing the `oidc` client secret. Leave `ADMIN_GROUP` unset until administrator access is intentional.
+2. Set `PUBLIC_URL`, `OIDC_ISSUER` and `OIDC_CLIENT_ID` in an untracked environment file. Set `SECRETS_DIR` to a protected directory outside the checkout containing the `oidc` client secret. Set `PORTAL_SESSION_MINUTES` to 1–240 minutes (default 240), capped by ID token expiry. See [provider settings](docs/operations.md). Leave `ADMIN_GROUP` unset until administrator access is intentional.
 3. Review [service contracts](docs/operations.md#service-contracts), [WireGuard approval and routing](docs/WIREGUARD.md) and [Home Assistant trust](docs/HA-TRUST.md). The optional HA overlay requires a separate vault and a verified trust consumer.
 
 ## Operation
@@ -25,6 +25,7 @@ Tests use synthetic identities, temporary keys and mock upstreams. They do not n
 Validate with `docker compose config --quiet` and build with `docker compose build --pull`. Run one replica behind an HTTPS proxy. Keep the existing Compose project name, local SQLite volume and profile identifiers on upgrades. Stop the service before backing up the volume. A healthy `/healthz` response checks SQLite access only.
 
 - [Device API and audit](docs/operations.md#api-and-verification)
+- [Apple profiles, upgrades and permanent device removal](docs/APPLE.md)
 - [Profile signing](docs/operations.md#profile-signing) and [certificate replacement](docs/operations.md#replace-one-revoked-identity)
 - [Recovery and migration](docs/operations.md#installation-specific-values-and-migration)
 
@@ -37,7 +38,7 @@ Validate with `docker compose config --quiet` and build with `docker compose bui
 
 ## Release
 
-Use the [release notes](https://github.com/willtho89/device-portal/releases) for Linux amd64 image digests. Pin the verified digest for both services. The v0.0.2 tag workflow requires successful main CI and an unchanged main revision. It preserves v0.0.1 and never deploys to a host.
+Use the [release notes](https://github.com/willtho89/device-portal/releases) for Linux amd64 image digests. Pin the verified digest for both services. The v0.0.3 tag workflow requires successful main CI and an unchanged main revision. It preserves v0.0.2 and never deploys to a host.
 
 ### Optional WGPortal integration
 

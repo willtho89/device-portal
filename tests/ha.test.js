@@ -39,10 +39,13 @@ function fixture(t) {
     leaves = [],
     files = new Map();
   const behavior = {};
-  const openssl = (...args) =>
-    execFileSync("openssl", args, {
+  // A pipe gives OpenSSL a readable /dev/stdin for keys without key files.
+  const roots = new Map();
+  const openssl = (input, ...args) =>
+    execFileSync("sh", ["-c", 'cat | openssl "$@"', "sh", ...args], {
       cwd: dir,
-      stdio: ["ignore", "pipe", "ignore"],
+      input,
+      stdio: ["pipe", "pipe", "ignore"],
       env: { PATH: process.env.PATH, TEST_PASS: "synthetic-pass" },
     });
   const gen = [
@@ -73,19 +76,23 @@ function fixture(t) {
       assert.equal(body.parent_id, null);
       assert.equal(body.ca_type, 0);
       const id = cas.length + 1;
-      openssl(
-        ...gen,
-        "-x509",
-        "-subj",
-        "/CN=" + body.ca_name.cn,
-        "-keyout",
-        id + ".key",
-        "-out",
-        id + ".pem",
-        "-addext",
-        "basicConstraints=critical,CA:TRUE",
-        "-addext",
-        "keyUsage=critical,keyCertSign,cRLSign",
+      roots.set(
+        id,
+        openssl(
+          undefined,
+          ...gen,
+          "-x509",
+          "-subj",
+          "/CN=" + body.ca_name.cn,
+          "-keyout",
+          "-",
+          "-out",
+          id + ".pem",
+          "-addext",
+          "basicConstraints=critical,CA:TRUE",
+          "-addext",
+          "keyUsage=critical,keyCertSign,cRLSign",
+        ),
       );
       cas.push({
         id,
@@ -108,12 +115,13 @@ function fixture(t) {
       assert.equal(body.system_generated_password, true);
       const ca = body.ca_id,
         id = leaves.length + 1;
-      openssl(
+      const clientKey = openssl(
+        undefined,
         ...gen,
         "-subj",
         "/CN=" + body.cert_name.cn,
         "-keyout",
-        id + ".client.key",
+        "-",
         "-out",
         id + ".csr",
       );
@@ -123,6 +131,7 @@ function fixture(t) {
           (behavior.badEKU ? "serverAuth" : "clientAuth"),
       );
       openssl(
+        roots.get(ca),
         "x509",
         "-req",
         "-in",
@@ -130,7 +139,7 @@ function fixture(t) {
         "-CA",
         ca + ".pem",
         "-CAkey",
-        ca + ".key",
+        "/dev/stdin",
         "-out",
         id + ".crt",
         "-extfile",
@@ -139,12 +148,13 @@ function fixture(t) {
       files.set(
         id,
         openssl(
+          clientKey,
           "pkcs12",
           "-export",
           "-in",
           id + ".crt",
           "-inkey",
-          id + ".client.key",
+          "/dev/stdin",
           "-certfile",
           ca + ".pem",
           "-passout",
@@ -216,7 +226,7 @@ function fixture(t) {
   const page = async (who) =>
     (
       await request(app)
-        .get("/")
+        .get(who === "admin" ? "/admin" : "/")
         .set("Cookie", "__Host-portal=" + who)
     ).text;
   const device = (id) =>
@@ -311,7 +321,8 @@ test("independent roots, explicit admin grant, owner-only Companion credentials 
   const before = device(a);
   assert.equal(snapshot().manifest.policy, "deny-all");
   assert.equal(cas.length, 0);
-  await post(path + "p12", {}, "alice").expect(403);
+  for (const format of ["p12", "zip"])
+    await post(path + format, {}, "alice").expect(403);
   await post("/admin/ha/" + a + "/grant", { revision: "new" }, "alice").expect(
     403,
   );
@@ -335,7 +346,7 @@ test("independent roots, explicit admin grant, owner-only Companion credentials 
   assert.ok(
     !(await page("admin")).includes('data-password-url="' + path + 'password"'),
   );
-  for (const action of ["p12", "password"]) {
+  for (const action of ["p12", "zip", "password"]) {
     await post(path + action, {}, "bob").expect(404);
     await post(path + action, {}, "admin").expect(404);
     await post(path + action, { csrf: "wrong" }, "alice").expect(403);
@@ -376,7 +387,8 @@ test("independent roots, explicit admin grant, owner-only Companion credentials 
   const { ha, ...unchanged } = device(a);
   assert.ok(ha);
   assert.deepEqual(unchanged, before);
-  await post(path + "p12", {}, "alice").expect(403);
+  for (const format of ["p12", "zip"])
+    await post(path + format, {}, "alice").expect(403);
   await manage(b, "replace").expect(303);
   assert.ok(!trusted(2) && trusted(3));
   await post("/devices/" + b + "/revoke", {}, "bob").expect(303);
@@ -581,4 +593,127 @@ test("pending HA revocation keeps owner retry but invalidates API keys", async (
     .set("Authorization", "Bearer " + read)
     .expect(401);
   assert.ok((await f.page("alice")).includes("/devices/" + id + "/retry"));
+});
+
+test("Companion downloads share authorization and only wrap the encrypted P12", async (t) => {
+  const { create, post, manage, files, device, db, page, app } = fixture(t);
+  const id = await create("alice"),
+    base = "/ha/" + id + "/";
+  await manage(id, "grant").expect(303);
+  const html = await page("alice");
+  assert.ok(
+    html.includes('action="' + base + 'p12"') &&
+      html.includes('action="' + base + 'zip"'),
+  );
+  assert.ok(
+    html.indexOf("Fragt Safari") < html.indexOf("HA-Zertifikat laden (.p12)") &&
+      html.indexOf("HA-Zertifikat laden (.p12)") <
+        html.indexOf("Alternativ als ZIP laden"),
+  );
+  assert.ok(!(await page("admin")).includes('action="' + base + 'zip"'));
+  const read = async (format) => {
+    const url = base + format;
+    await request(app).post(url).expect(401);
+    await post(url, {}, "alice").set("Origin", "null").expect(403);
+    return post(url, {}, "alice")
+      .buffer(true)
+      .parse((r, done) => {
+        const chunks = [];
+        r.on("data", (b) => chunks.push(b));
+        r.on("end", () => done(null, Buffer.concat(chunks)));
+      })
+      .expect(200)
+      .expect(
+        "Content-Type",
+        format === "zip" ? "application/zip" : "application/octet-stream",
+      )
+      .expect("X-Content-Type-Options", "nosniff")
+      .expect("Cache-Control", "private, no-store");
+  };
+  const file = await read("p12"),
+    zip = await read("zip");
+  const stem = file.headers["content-disposition"].match(
+    /^attachment; filename="(HA-Companion-[0-9a-f]{12})\.p12"$/,
+  )[1];
+  assert.equal(
+    zip.headers["content-disposition"],
+    'attachment; filename="' + stem + '.zip"',
+  );
+  assert.ok(file.body.equals(files.get(1)));
+  const archive = zip.body;
+  assert.ok(!archive.includes("synthetic-pass"));
+  const end = archive.length - 22;
+  assert.equal(archive.readUInt32LE(end), 0x06054b50);
+  assert.equal(archive.readUInt16LE(end + 10), 1);
+  const central = archive.readUInt32LE(end + 16);
+  assert.equal(archive.readUInt32LE(central), 0x02014b50);
+  const filename = stem + ".p12";
+  assert.equal(archive.subarray(central + 46, end).toString(), filename);
+  assert.equal(
+    archive.subarray(30, 30 + archive.readUInt16LE(26)).toString(),
+    filename,
+  );
+  assert.equal(central, 30 + filename.length + file.body.length);
+  const extracted = execFileSync("funzip", [], { input: archive });
+  assert.ok(extracted.equals(file.body));
+  const verify = (pass) =>
+    spawnSync("openssl", ["pkcs12", "-noout", "-passin", "env:TEST_PASS"], {
+      input: extracted,
+      env: { PATH: process.env.PATH, TEST_PASS: pass },
+    }).status;
+  assert.equal(verify("synthetic-pass"), 0);
+  assert.notEqual(verify(""), 0);
+  assert.notEqual(verify("incorrect"), 0);
+  const d = device(id);
+  for (const change of [
+    { expires: Date.now() - 1 },
+    { expires: null },
+    { state: "failed" },
+    { state: "retiring" },
+    { state: "off" },
+  ]) {
+    const updated = { ...d, ha: { ...d.ha, ...change } };
+    db.prepare("UPDATE devices SET doc=? WHERE id=?").run(
+      JSON.stringify(updated),
+      id,
+    );
+    for (const format of ["p12", "zip"])
+      await post(base + format, {}, "alice").expect(403);
+  }
+});
+
+test("only devices with HA history need verified withdrawal before deletion", async (t) => {
+  const { create, manage, post, snapshot, ackFile, behavior, device } =
+    fixture(t);
+  const id = await create("alice"),
+    other = await create("bob");
+  const revoke = (id, user) => post("/devices/" + id + "/revoke", {}, user);
+  const remove = (id, user) =>
+    post(
+      "/devices/" + id + "/delete",
+      { confirm: user, permanent: "yes" },
+      user,
+    );
+  await manage(id, "grant").expect(303);
+  const old = snapshot().manifest;
+  await revoke(other, "bob").expect(303);
+  await remove(other, "bob").expect(303);
+  behavior.revokeFailure = true;
+  await revoke(id, "alice").expect(503);
+  await remove(id, "alice")
+    .expect(409)
+    .expect(/VaulTLS/);
+  behavior.revokeFailure = false;
+  await post("/devices/" + id + "/retry", {}, "alice").expect(303);
+  assert.equal(device(id).ha.state, "off");
+  await remove(id, "alice")
+    .expect(409)
+    .expect(/HA-Bestätigung/);
+  writeFileSync(ackFile, JSON.stringify({ ...old, verified: true }));
+  await remove(id, "alice").expect(409);
+  const current = snapshot().manifest;
+  assert.equal(current.count, 0);
+  writeFileSync(ackFile, JSON.stringify({ ...current, verified: true }));
+  await remove(id, "alice").expect(303);
+  assert.deepEqual(snapshot().manifest, current);
 });

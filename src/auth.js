@@ -1,4 +1,4 @@
-import { parseCookie } from "cookie";
+import { parseCookie, stringifySetCookie } from "cookie";
 import * as oidc from "openid-client";
 import { check } from "./services.js";
 import { token, cookie, options } from "./session.js";
@@ -28,6 +28,10 @@ export function registerLogin({
   oidcFetch,
   audit,
 }) {
+  const minutes = env.PORTAL_SESSION_MINUTES ?? "240";
+  if (!/^[1-9]\d{0,2}$/.test(minutes) || Number(minutes) > 240)
+    throw Error("PORTAL_SESSION_MINUTES must be an integer from 1 to 240");
+  const sessionMs = Number(minutes) * 60000;
   const callback = site + "/auth/callback";
   const flows = new Map();
   app.get("/login", async (r, s) => {
@@ -87,12 +91,25 @@ export function registerLogin({
     });
     const claims = result.claims();
     r.user = principal(claims, env);
-    const sid = token(),
-      maxAge = Math.min(1800000, claims.exp * 1000 - Date.now());
+    const now = Date.now();
+    check(Number.isFinite(claims.exp));
+    const until =
+      Math.floor(Math.min(now + sessionMs, claims.exp * 1000) / 1000) * 1000;
+    const maxAge = Math.floor((until - now) / 1000);
     check(maxAge > 0);
+    const sid = token();
     sessions.delete(cookies[cookie]);
-    sessions.set(sid, { ...r.user, csrf: token(), until: Date.now() + maxAge });
+    sessions.set(sid, { ...r.user, csrf: token(), until });
     audit(r, "login");
-    s.cookie(cookie, sid, { ...options, maxAge }).redirect("/");
+    s.append(
+      "Set-Cookie",
+      stringifySetCookie({
+        ...options,
+        name: cookie,
+        value: sid,
+        expires: new Date(until),
+        maxAge,
+      }),
+    ).redirect("/");
   });
 }

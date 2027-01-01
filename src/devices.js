@@ -1,4 +1,11 @@
+import { downloadComplete } from "./apple-complete.js";
+import { registerDeletion } from "./deletion.js";
 import { qr, tunnelName, unseal } from "./wireguard.js";
+import {
+  appleWireGuard,
+  newAppleProfiles,
+  newCombinedProfile,
+} from "./apple-wireguard.js";
 import helmet from "helmet";
 import { randomUUID, randomBytes } from "node:crypto";
 import { kinds, identityProfile } from "./services.js";
@@ -22,34 +29,48 @@ export function registerDevices({
   use,
   signProfile,
 }) {
+  const appleEnabled = ["required", "self-signed"].includes(
+    env.PROFILE_SIGNING,
+  );
+  const deletion = registerDeletion({ app, sql, get, ha, busy, audit, notice });
   // Keep the Origin header on form POSTs without sending referrers off-site.
-  app.get("/", helmet.referrerPolicy({ policy: "same-origin" }), (r, s) => {
-    const devices = sql("SELECT doc FROM devices ORDER BY rowid DESC")
-      .all()
-      .map((row) => JSON.parse(row.doc))
-      .filter((d) => r.user.admin || r.user.owner === d.owner);
-    s.send(
-      home(
-        r.user,
-        devices,
-        r.user.admin
-          ? {
-              keys: sql(
-                "SELECT id,device,scope,expires,revoked FROM keys ORDER BY rowid DESC",
-              ).all(),
-              events: sql(
-                "SELECT * FROM audit ORDER BY rowid DESC LIMIT 40",
-              ).all(),
-              paused,
-            }
-          : null,
-        s.locals.nonce,
-        integrity,
-        ha.status(),
-        { ssid: env.WG_HOME_SSID, brand: env.PROFILE_BRAND },
-      ),
-    );
-  });
+  app.get(
+    ["/", "/admin"],
+    helmet.referrerPolicy({ policy: "same-origin" }),
+    (r, s) => {
+      const manage = r.path !== "/";
+      if (manage && !r.user.admin) return s.sendStatus(403);
+      const devices = deletion.list(r.user, manage),
+        trust = ha.status();
+      s.send(
+        home(
+          r.user,
+          devices,
+          manage
+            ? {
+                keys: sql(
+                  "SELECT id,device,scope,expires,revoked FROM keys ORDER BY rowid DESC",
+                ).all(),
+                events: sql(
+                  "SELECT * FROM audit ORDER BY rowid DESC LIMIT 40",
+                ).all(),
+                paused,
+              }
+            : null,
+          s.locals.nonce,
+          integrity,
+          trust,
+          {
+            deletion: deletion.describe(devices, r.user, manage, trust?.sync),
+            appleEnabled,
+            paused: kinds.filter(paused),
+            ssid: env.WG_HOME_SSID,
+            brand: env.PROFILE_BRAND,
+          },
+        ),
+      );
+    },
+  );
   app.post("/devices", async (r, s) => {
     const { type, name, request } = r.body;
     if (
@@ -63,6 +84,8 @@ export function registerDevices({
     )
       return s.sendStatus(400);
     const idempotency = digest(JSON.stringify([r.user.owner, request]));
+    if (sql("SELECT 1 FROM retired_requests WHERE hash=?").get(idempotency))
+      return s.redirect(303, "/");
     if (
       sql("SELECT 1 FROM devices WHERE json_extract(doc,'$.request')=?").get(
         idempotency,
@@ -88,6 +111,7 @@ export function registerDevices({
     await synchronize(r, d);
     s.redirect(303, "/");
   });
+
   app.post("/devices/:id/:action", async (r, s) => {
     const d = get(r.params.id),
       a = r.params.action;
@@ -106,6 +130,19 @@ export function registerDevices({
           );
     } else if (a === "retry") await synchronize(r, d);
     else {
+      if (a === "complete")
+        return downloadComplete(r, s, d, {
+          appleEnabled,
+          paused,
+          save,
+          get,
+          busy,
+          use,
+          env,
+          readSecret,
+          signProfile,
+          audit,
+        });
       const appleIdentity = a === "tls-profile";
       const k = a === "password" || appleIdentity ? "tls" : a;
       if (
@@ -124,7 +161,22 @@ export function registerDevices({
       if (a === "password" && r.get("X-Portal-Request") !== "password")
         return s.sendStatus(403);
       let action = a === "password" ? a : "download";
-      if (k === "wg") {
+      const apple = k === "wg" && r.body.format === "mobileconfig";
+      if (apple) {
+        if (!appleEnabled) return s.sendStatus(503);
+        if (!["local", "full", "combined"].includes(r.body.mode))
+          return s.sendStatus(400);
+        action = r.body.mode === "full" ? "all" : "home";
+        if (
+          !d.wg.appleProfiles ||
+          (r.body.mode === "combined" && !d.wg.appleProfiles.combined)
+        ) {
+          d.wg.appleProfiles ??= newAppleProfiles();
+          if (r.body.mode === "combined")
+            d.wg.appleProfiles.combined = newCombinedProfile();
+          save(d);
+        }
+      } else if (k === "wg") {
         if (
           !["home", "all"].includes(r.body.mode) ||
           !["file", "qr"].includes(r.body.format)
@@ -145,6 +197,7 @@ export function registerDevices({
           k === "wg" && d.wg.manual
             ? unseal(d, env, readSecret, action)
             : await use(k, d, action);
+        if (paused(k)) return s.sendStatus(403);
         if (k === "wg") {
           const image = r.body.format === "qr";
           const bytes = image ? await qr(data) : data;
@@ -161,6 +214,30 @@ export function registerDevices({
           )
             return s.sendStatus(403);
           if (paused("wg")) return s.sendStatus(403);
+          if (apple) {
+            try {
+              const { filename, xml } = appleWireGuard(
+                d,
+                r.body.mode,
+                data,
+                env,
+              );
+              const signed = signProfile(xml);
+              if (!Buffer.isBuffer(signed) || signed[0] !== 0x30)
+                throw Error("Signing required");
+              audit(r, "download.wg." + r.body.mode + ".mobileconfig", d.id);
+              return s
+                .set({
+                  "Content-Type": "application/x-apple-aspen-config",
+                  "Content-Disposition":
+                    'attachment; filename="' + filename + '"',
+                })
+                .end(signed);
+            } catch {
+              audit(r, "signing.failed.wg", d.id);
+              return s.sendStatus(503);
+            }
+          }
           audit(r, "download.wg." + action + "." + r.body.format, d.id);
           s.set({
             "Content-Type": image ? "image/png" : "application/octet-stream",
@@ -231,6 +308,6 @@ export function registerDevices({
         if (!independent) busy.delete(d.id);
       }
     }
-    s.redirect(303, "/");
+    s.redirect(303, r.user.admin && r.body.view === "admin" ? "/admin" : "/");
   });
 }

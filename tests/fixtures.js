@@ -27,9 +27,9 @@ export const fixture = (use = connect({}), options = {}) => {
       .set("Origin", site)
       .type("form")
       .send({ csrf: who, ...body });
-  const get = (who) =>
+  const get = (who, path = "/") =>
     request(app)
-      .get("/")
+      .get(path)
       .set("Cookie", "__Host-portal=" + who);
   const create = (name = "Alice & <me>", id = randomUUID()) =>
     post("/devices", { name, type: "iPhone", request: id }).expect(303);

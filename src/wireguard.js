@@ -1,3 +1,4 @@
+import { digest } from "./session.js";
 import {
   createPrivateKey,
   createPublicKey,
@@ -83,6 +84,8 @@ export function policy(env) {
   };
 }
 
+export const fullRoutes = "0.0.0.0/0, ::/0";
+
 // Accept only the standard wg-easy v15 client template. Rebuild both variants
 // from validated fields, ignoring native DNS and routing defaults.
 export function profile(conf, row, settings, mode) {
@@ -164,7 +167,7 @@ DNS = ${settings.dns}
 [Peer]
 PublicKey = ${f.PublicKey}
 PresharedKey = ${f.PresharedKey}
-AllowedIPs = ${mode === "home" ? settings.home : "0.0.0.0/0, ::/0"}
+AllowedIPs = ${mode === "home" ? settings.home : fullRoutes}
 PersistentKeepalive = ${f.PersistentKeepalive}
 Endpoint = ${f.Endpoint}
 `;
@@ -240,7 +243,26 @@ export function decrypt(d, read) {
   ]).toString("utf8");
   return source;
 }
+// Preserve the same uniqueness constraints after logical device deletion.
+// Only the broker can safely recycle addresses after verified retirement.
+export function peerBindings(w) {
+  const values = [
+    ["key", w.publicKey],
+    ["name", w.name],
+  ];
+  if (w.provider !== "wgportal" || w.status !== "revoked") {
+    for (const ip of [w.ipv4Address, w.ipv6Address])
+      if (ip) values.push(["ip", address(ip).toString()]);
+  }
+  return values
+    .filter(([, value]) => value)
+    .map(([field, value]) =>
+      digest(JSON.stringify(["wireguard", field, value])),
+    );
+}
 export function uniquePeer(db, d) {
+  const retired = db.prepare("SELECT 1 FROM retired_peers WHERE hash=?");
+  for (const hash of peerBindings(d.wg)) requireValid(!retired.get(hash));
   const w = d.wg;
   const rows = db
     .prepare("SELECT json_extract(doc,'$.wg') AS peer FROM devices WHERE id<>?")

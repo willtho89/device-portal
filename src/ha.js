@@ -1,3 +1,5 @@
+import { zipSync } from "fflate";
+import { digest } from "./session.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import { haVault, VaultUnavailable } from "./ha-vault.js";
 import { publisher } from "./ha-export.js";
@@ -51,7 +53,8 @@ export function homeAssistant({
     const exported = publish();
     if (!exported) audit(r, "ha.export.failed", d.id);
     try {
-      if (h.leaf || h.leafPending) await operate(h, "retire", () => save(d));
+      if (h.ca || h.caPending || h.leaf || h.leafPending)
+        await operate(h, "retire", () => save(d));
       d.ha = { state: "off" };
       changed(r, d, "retired");
       return exported;
@@ -93,7 +96,7 @@ export function homeAssistant({
   app.post("/admin/ha/export", (r, s) => {
     if (!r.user.admin || !configured) return s.sendStatus(403);
     audit(r, "ha.export.retry");
-    return publish() ? s.redirect(303, "/") : failure(s);
+    return publish() ? s.redirect(303, "/admin") : failure(s);
   });
   app.post("/admin/ha/:id/:action", async (r, s) => {
     if (!r.user.admin || !configured) return s.sendStatus(403);
@@ -117,10 +120,10 @@ export function homeAssistant({
     try {
       if (a === "block" || a === "replace") {
         if (!(await retire(r, d))) return failure(s);
-        if (a === "block") return s.redirect(303, "/");
+        if (a === "block") return s.redirect(303, "/admin");
       }
       if (!(await issue(r, d, a === "retry"))) return failure(s);
-      return s.redirect(303, "/");
+      return s.redirect(303, "/admin");
     } finally {
       busy.delete(d.id);
     }
@@ -133,8 +136,9 @@ export function homeAssistant({
       !enabled ||
       d.revoking ||
       d.ha?.state !== "ready" ||
+      !Number.isFinite(d.ha.expires) ||
       d.ha.expires <= Date.now() ||
-      !["password", "p12"].includes(a)
+      !["password", "p12", "zip"].includes(a)
     )
       return s.sendStatus(403);
     if (a === "password" && r.get("X-Portal-Request") !== "password")
@@ -147,17 +151,35 @@ export function homeAssistant({
         a === "password" ? "password" : "download",
         () => save(d),
       );
-      audit(r, "ha.download." + a, d.id);
-      if (a === "password")
+      if (d.ha.expires <= Date.now()) return s.sendStatus(403);
+      if (a === "password") {
+        audit(r, "ha.download.password", d.id);
         return s
           .type("application/json")
           .end(JSON.stringify({ password: data }));
+      }
+      const stem = "HA-Companion-" + digest(d.id).slice(0, 12);
+      const zip = a === "zip";
+      // Package the validated encrypted bytes in memory. An archive error must
+      // not invalidate an otherwise healthy Companion certificate.
+      let body = data;
+      if (zip) {
+        try {
+          body = Buffer.from(zipSync({ [stem + ".p12"]: data }, { level: 0 }));
+        } catch {
+          audit(r, "ha.zip.failed", d.id);
+          return s.sendStatus(503);
+        }
+      }
+      audit(r, "ha.download." + a, d.id);
       s.set({
-        "Content-Type": "application/x-pkcs12",
+        "Content-Type": zip ? "application/zip" : "application/octet-stream",
         "Content-Disposition":
-          'attachment; filename="HA-' + d.id.slice(0, 8) + '.p12"',
+          'attachment; filename="' + stem + (zip ? '.zip"' : '.p12"'),
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "private, no-store",
       });
-      return s.end(data);
+      return s.end(body);
     } catch (error) {
       if (
         error instanceof VaultUnavailable ||
