@@ -62,6 +62,7 @@ function setup() {
     if (method === "DELETE") {
       state.deletes++;
       if (!state.stuck) state.peers.delete(key);
+      if (state.lostDelete) throw Error();
       return new Response(null, { status: 204 });
     }
     assert.equal(method, "GET");
@@ -74,6 +75,7 @@ function setup() {
 }
 const message = () => ({
   op: "reserve",
+  owner: randomBytes(32).toString("hex"),
   id: randomUUID(),
   name: "wg-" + randomBytes(12).toString("hex"),
   key: null,
@@ -88,9 +90,11 @@ test("v2.4.0 contract: reserve before POST, serialize allocation, never adopt or
   assert.notEqual(x.ipv4Address, y.ipv4Address);
   assert.equal(state.posts, 2);
   assert.ok(!x.source);
+  await assert.rejects(restart()({ ...a, op: "download", owner: b.owner }));
   const revoke = { ...a, op: "revoke" };
   for (const delta of [
     { key: b.key },
+    { owner: b.owner },
     { id: b.id },
     { name: b.name },
     { op: "new" },
@@ -246,4 +250,20 @@ test("revocation wins over a delayed owner download", async () => {
   release.resolve();
   assert.equal(await pending, 403);
   assert.equal(devices()[0].wg.status, "revoked");
+});
+
+test("lost DELETE response requires a fresh absence check after restart", async () => {
+  const { handle, state, restart } = setup();
+  const row = await handle(message());
+  await handle({ ...row, op: "ensure" });
+  state.lostDelete = true;
+  const revoke = { ...row, op: "revoke" };
+  await assert.rejects(handle(revoke));
+  assert.equal(state.peers.size, 0);
+  state.down = true;
+  await assert.rejects(restart()(revoke));
+  state.down = false;
+  assert.equal((await restart()(revoke)).removed, true);
+  assert.equal(state.deletes, 1);
+  await assert.rejects(handle({ ...row, op: "download" }));
 });

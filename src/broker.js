@@ -63,7 +63,8 @@ export function broker({ db, env, read = secret, send = fetch }) {
       "INSERT INTO bindings VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET doc=excluded.doc",
     ).run(d.id, d.wg.name, d.wg.publicKey ?? null, JSON.stringify(d));
   }
-  async function handle({ op, id, name, key }) {
+  async function handle({ op, id, name, key, owner }) {
+    check(typeof owner === "string" && /^[a-f0-9]{64}$/.test(owner));
     check(
       typeof id === "string" &&
         /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(
@@ -72,7 +73,7 @@ export function broker({ db, env, read = secret, send = fetch }) {
     );
     check(typeof name === "string" && /^wg-[a-f0-9]{24}$/.test(name));
     check(["reserve", "ensure", "download", "revoke"].includes(op));
-    const reply = { op, id, name, key };
+    const reply = { op, id, name, key, owner };
     let d = JSON.parse(
       db.prepare("SELECT doc FROM bindings WHERE id=?").get(id)?.doc ?? "null",
     );
@@ -80,7 +81,8 @@ export function broker({ db, env, read = secret, send = fetch }) {
       check(key === null && (op === "reserve" || op === "revoke"));
       d = {
         id,
-        owner: user,
+        owner,
+        service: user,
         iface,
         base,
         server: settings.server,
@@ -102,7 +104,8 @@ export function broker({ db, env, read = secret, send = fetch }) {
     check(
       d.id === id &&
         w.name === name &&
-        d.owner === user &&
+        d.owner === owner &&
+        d.service === user &&
         d.iface === iface &&
         d.base === base &&
         d.server === settings.server,
@@ -114,6 +117,10 @@ export function broker({ db, env, read = secret, send = fetch }) {
     check(
       key === w.publicKey ||
         (key === null && ["reserved", "retired"].includes(d.phase)),
+    );
+    check(
+      key === null ||
+        (typeof key === "string" && /^[A-Za-z0-9+/]{43}=$/.test(key)),
     );
     const path = "by-id/" + encodeURIComponent(w.publicKey);
     function bound(p) {

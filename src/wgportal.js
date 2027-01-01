@@ -1,3 +1,4 @@
+import { digest } from "./session.js";
 import { request } from "node:http";
 import { check } from "./services.js";
 import { policy, profile } from "./wireguard.js";
@@ -39,13 +40,20 @@ export function rpc(message, token, path = socketPath) {
 
 export async function managed(env, read, d, action, mark, call = rpc) {
   const w = d.wg;
+  check(typeof d.owner === "string" && d.owner.length);
+  const owner = digest(JSON.stringify([d.id, d.owner]));
   check(env.WG_AUTH === "wgportal" && w.provider === "wgportal" && !w.manual);
   const send = async (op) => {
     const result = await call(
-      { op, id: d.id, name: w.name, key: w.publicKey ?? null },
+      { op, owner, id: d.id, name: w.name, key: w.publicKey ?? null },
       read("wg-broker"),
     );
-    check(result.id === d.id && result.name === w.name && result.op === op);
+    check(
+      result.owner === owner &&
+        result.id === d.id &&
+        result.name === w.name &&
+        result.op === op,
+    );
     return result;
   };
   if (w.remote) check(w.remote === w.publicKey);

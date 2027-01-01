@@ -37,7 +37,7 @@ Validate with `docker compose config --quiet` and build with `docker compose bui
 
 ## Release
 
-Use [v0.0.1](https://github.com/willtho89/device-portal/releases/tag/v0.0.1) for the Linux amd64 image and its verified digest. The version and latest tags point to the same image. Pin the digest for reproducibility. Ordinary pushes and pull requests only verify the project. The one-time initial release replacement requires the exact archived predecessor, matching registry digests and a verified root commit. CI never deploys to a host.
+Use the [release notes](https://github.com/willtho89/device-portal/releases) for Linux amd64 image digests. Pin the verified digest for both services. The v0.0.2 tag workflow requires successful main CI and an unchanged main revision. It preserves v0.0.1 and never deploys to a host.
 
 ### Optional WGPortal integration
 

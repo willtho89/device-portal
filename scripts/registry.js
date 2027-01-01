@@ -1,5 +1,4 @@
-// A replacement must match the archived manifest on both tags. A first
-// publication requires an explicit 404 for each tag. Fail closed otherwise.
+// Preserve the prior release and refuse to overwrite a versioned image.
 export async function checkTags(request, repository, authorization, expected) {
   const endpoint = "https://ghcr.io/";
   const response = await request(
@@ -13,7 +12,7 @@ export async function checkTags(request, repository, authorization, expected) {
     throw Error("Registry authentication failed: " + response.status);
   const { token } = await response.json();
   if (!token) throw Error("Missing registry token");
-  for (const tag of ["0.0.1", "latest"]) {
+  for (const tag of ["0.0.1", "latest", "0.0.2"]) {
     const result = await request(
       endpoint + "v2/" + repository + "/manifests/" + tag,
       {
@@ -26,10 +25,11 @@ export async function checkTags(request, repository, authorization, expected) {
         redirect: "error",
       },
     );
-    const matches = expected
-      ? result.status === 200 &&
-        result.headers.get("docker-content-digest") === expected
-      : result.status === 404;
+    const matches =
+      expected && tag !== "0.0.2"
+        ? result.status === 200 &&
+          result.headers.get("docker-content-digest") === expected
+        : result.status === 404;
     if (!matches)
       throw Error(
         "Unexpected registry state for " + tag + " HTTP " + result.status,

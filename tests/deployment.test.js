@@ -48,6 +48,7 @@ test("publication stops on existing tags or inconclusive registry responses", as
     const responses = [
       { ok: true, json: () => ({ token: "fixture" }) },
       { status: 404 },
+      { status: 404 },
       { status },
     ];
     const result = checkTags(
@@ -59,16 +60,16 @@ test("publication stops on existing tags or inconclusive registry responses", as
     else await assert.rejects(result, /Unexpected registry state/);
   }
 });
-test("replacement is restricted to the verified migration and both original tags", async () => {
+test("publication requires a new release tag, green main and unchanged old images", async () => {
   const { checkTags } = await import("../scripts/registry.js");
   const { readFileSync } = await import("node:fs");
   const { parse } = await import("yaml");
   const {
     jobs: { publish },
   } = parse(readFileSync(".github/workflows/ci.yml", "utf8"));
-  assert.match(
-    publish.if,
-    /github.event.forced && github.event.before == '[a-f0-9]{40}'/,
+  assert.ok(
+    publish.if.includes("refs/tags/v0.0.2") &&
+      publish.if.includes("!github.event.forced"),
   );
   const script = publish.steps.find((step) =>
     step.run?.includes("docker push"),
@@ -76,8 +77,13 @@ test("replacement is restricted to the verified migration and both original tags
   assert.ok(
     script.includes("Verified $IMAGE") &&
       script.indexOf("Verified $IMAGE") <
-        script.indexOf("gh api --method PATCH"),
+        script.indexOf("gh release create v0.0.2 --verify-tag"),
   );
+  assert.ok(
+    script.includes("branch=main&event=push&head_sha=") &&
+      script.includes('.conclusion == "success"'),
+  );
+  assert.doesNotMatch(JSON.stringify(publish), /--method (DELETE|PATCH)/);
   const old = publish.env.PREVIOUS_DIGEST;
   for (const latest of [old, "other", null]) {
     const responses = [
@@ -87,6 +93,7 @@ test("replacement is restricted to the verified migration and both original tags
         headers: { get: () => d },
       })),
     ];
+    responses.push({ status: 404 });
     const result = checkTags(
       async () => responses.shift(),
       "example/portal",
