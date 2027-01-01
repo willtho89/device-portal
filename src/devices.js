@@ -138,7 +138,8 @@ export function registerDevices({
         if (!["strict", "failover"].includes(mode)) return s.sendStatus(400);
         if (mode === "failover") action = "failover";
       }
-      busy.add(d.id);
+      const independent = k === "wg" && d.wg.provider === "wgportal";
+      if (!independent) busy.add(d.id);
       try {
         let data =
           k === "wg" && d.wg.manual
@@ -147,6 +148,18 @@ export function registerDevices({
         if (k === "wg") {
           const image = r.body.format === "qr";
           const bytes = image ? await qr(data) : data;
+          const current = get(d.id);
+          if (
+            independent &&
+            (!current ||
+              current.revoking ||
+              current.wg.blocked ||
+              !current.wg.approved ||
+              current.wg.status !== "ready" ||
+              current.wg.remote !== d.wg.publicKey ||
+              current.owner !== r.user.owner)
+          )
+            return s.sendStatus(403);
           if (paused("wg")) return s.sendStatus(403);
           audit(r, "download.wg." + action + "." + r.body.format, d.id);
           s.set({
@@ -211,11 +224,11 @@ export function registerDevices({
         d[k].status = ["oauth", "missing", "access"].includes(e.message)
           ? e.message
           : "error";
-        save(d);
+        if (!independent) save(d);
         audit(r, "download.failed." + k, d.id);
         throw e;
       } finally {
-        busy.delete(d.id);
+        if (!independent) busy.delete(d.id);
       }
     }
     s.redirect(303, "/");

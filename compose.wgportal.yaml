@@ -1,0 +1,45 @@
+services:
+  portal:
+    environment:
+      WG_AUTH: wgportal
+    volumes:
+      - wg-ipc:/app/ipc:ro
+  wg-broker:
+    build: .
+    command: ["node", "src/broker.js"]
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [wg-egress]
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "require('node:net').connect('/app/ipc/wg.sock').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"
+    environment:
+      WG_AUTH: wgportal
+      WGP_INTERFACE: ${WGP_INTERFACE:?Set the exact interface}
+      WGP_USER: ${WGP_USER:?Set the dedicated API user identifier}
+      WGP_URL: ${WGP_URL:?Set the internal HTTPS origin}
+      WG_HOME_CIDRS: ${WG_HOME_CIDRS:?Set home routes}
+      WG_TUNNEL_DNS: ${WG_TUNNEL_DNS:?Set tunnel DNS}
+      WG_ENDPOINT: ${WG_ENDPOINT:?Set the endpoint}
+      WG_MTU: ${WG_MTU:-}
+      WG_SERVER_PUBLIC_KEY: ${WG_SERVER_PUBLIC_KEY:?Pin the server public key}
+    volumes:
+      - wg-ipc:/app/ipc
+      - wg-ledger:/data
+      - type: bind
+        source: ${WGP_SECRETS_DIR:?Use a separate broker-only directory}
+        target: /run/secrets
+        read_only: true
+        bind:
+          create_host_path: false
+volumes:
+  wg-ipc:
+  wg-ledger:
+networks:
+  wg-egress:

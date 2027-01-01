@@ -1,3 +1,4 @@
+import { managed } from "./wgportal.js";
 import { policy, profile as wireGuardProfile } from "./wireguard.js";
 import { build } from "plist";
 import { readFileSync } from "node:fs";
@@ -82,6 +83,8 @@ export function connect(env = process.env, read = secret, send = fetch) {
       return action === "ensure" ? d.tag : xml;
     }
     const wg = kind === "wg";
+    if (wg && (d.wg.provider === "wgportal" || env.WG_AUTH === "wgportal"))
+      return managed(env, read, d, action, mark);
     if (wg && env.WG_AUTH !== "basic") throw Error("oauth");
     let base, login, settings;
     if (wg && action !== "revoke") {

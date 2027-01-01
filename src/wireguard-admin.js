@@ -99,6 +99,12 @@ export function registerWireGuardAdmin({
       if (state.blocked || paused("wg")) return s.sendStatus(409);
       if (!state.remote && !state.pending)
         state.name ??= "wg-" + randomBytes(12).toString("hex");
+      if (state.provider === "wgportal") return s.sendStatus(409);
+      if (env.WG_AUTH === "wgportal") {
+        if (state.approved || state.pending || state.remote || state.publicKey)
+          return s.sendStatus(409);
+        state.provider = "wgportal";
+      }
       state.approved = true;
     } else if (r.params.operation === "block") {
       state.approved = false;

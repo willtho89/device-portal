@@ -203,6 +203,9 @@ function binding(d) {
 }
 export function seal(d, source, env, read) {
   const normalized = profile(source, d.wg, policy(env), "home");
+  return encrypt(d, normalized, read);
+}
+export function encrypt(d, normalized, read) {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", importKey(read), iv);
   cipher.setAAD(binding(d));
@@ -214,12 +217,15 @@ export function seal(d, source, env, read) {
 }
 export function unseal(d, env, read, mode) {
   requireValid(
-    env.WG_AUTH === "manual" &&
+    ["manual", "wgportal"].includes(env.WG_AUTH) &&
       d.wg.manual &&
       !d.wg.blocked &&
       d.wg.approved &&
       !d.revoking,
   );
+  return profile(decrypt(d, read), d.wg, policy(env), mode);
+}
+export function decrypt(d, read) {
   const bytes = Buffer.from(d.wg.envelope, "base64");
   const cipher = createDecipheriv(
     "aes-256-gcm",
@@ -232,7 +238,7 @@ export function unseal(d, env, read, mode) {
     cipher.update(bytes.subarray(28)),
     cipher.final(),
   ]).toString("utf8");
-  return profile(source, d.wg, policy(env), mode);
+  return source;
 }
 export function uniquePeer(db, d) {
   const w = d.wg;
@@ -247,6 +253,7 @@ export function uniquePeer(db, d) {
     // Legacy records lack a key binding until explicitly reconciled.
     if (w.manual && (other.remote || other.pending))
       requireValid(other.publicKey);
+    if (other.provider === "wgportal" && other.status === "revoked") continue;
     if (other.ipv4Address) requireValid(other.ipv4Address !== w.ipv4Address);
     if (other.ipv6Address)
       requireValid(
