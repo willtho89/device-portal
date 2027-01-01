@@ -1,5 +1,12 @@
+import { releaseVersions } from "./release.js";
 // Preserve the prior release and refuse to overwrite a versioned image.
-export async function checkTags(request, repository, authorization, expected) {
+export async function checkTags(
+  request,
+  repository,
+  authorization,
+  expected,
+  versions,
+) {
   const endpoint = "https://ghcr.io/";
   const response = await request(
     endpoint + "token?service=ghcr.io&scope=repository:" + repository + ":pull",
@@ -12,7 +19,7 @@ export async function checkTags(request, repository, authorization, expected) {
     throw Error("Registry authentication failed: " + response.status);
   const { token } = await response.json();
   if (!token) throw Error("Missing registry token");
-  for (const tag of ["0.0.2", "latest", "0.0.3"]) {
+  for (const tag of [versions.previous, "latest", versions.version]) {
     const result = await request(
       endpoint + "v2/" + repository + "/manifests/" + tag,
       {
@@ -26,7 +33,7 @@ export async function checkTags(request, repository, authorization, expected) {
       },
     );
     const matches =
-      expected && tag !== "0.0.3"
+      expected && tag !== versions.version
         ? result.status === 200 &&
           result.headers.get("docker-content-digest") === expected
         : result.status === 404;
@@ -46,5 +53,9 @@ if (import.meta.main) {
     GITHUB_REPOSITORY.toLowerCase(),
     "Basic " + Buffer.from(GITHUB_ACTOR + ":" + GH_TOKEN).toString("base64"),
     PREVIOUS_DIGEST,
+    releaseVersions(
+      process.env.GITHUB_REF_NAME,
+      "v" + process.env.PREVIOUS_VERSION,
+    ),
   );
 }

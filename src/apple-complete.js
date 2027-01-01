@@ -4,9 +4,6 @@ import { appleWireGuard, newCombinedProfile } from "./apple-wireguard.js";
 import { check, identityProfile, kinds } from "./services.js";
 import { unseal } from "./wireguard.js";
 
-// Increase this release number when the distributed profile template changes.
-export const completeVersion = 1;
-
 export function eligible(d, owner, paused) {
   return !!(
     d &&
@@ -62,8 +59,7 @@ function compose(d, dns, pfx, config, env) {
   return build({
     PayloadVersion: 1,
     PayloadType: "Configuration",
-    PayloadDisplayName:
-      "Komplettprofil · " + d.name + " · Version " + completeVersion,
+    PayloadDisplayName: "Komplettprofil · " + d.name,
     PayloadIdentifier: identifier,
     PayloadUUID: ids.profile,
     PayloadContent: [resolver, identity, ...tunnels].map((payload, i) => ({

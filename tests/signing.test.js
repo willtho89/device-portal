@@ -536,7 +536,7 @@ test("complete profile verifies CMS, preserves four payloads and isolates matchi
       );
       assert.equal(verified.status, 0);
       const doc = parse(verified.stdout.toString());
-      assert.match(doc.PayloadDisplayName, /Version 1$/);
+      assert.equal(doc.PayloadDisplayName, "Komplettprofil · " + d.name);
       const all = [doc, ...doc.PayloadContent];
       assert.deepEqual(
         all.map((p) => p.PayloadType),

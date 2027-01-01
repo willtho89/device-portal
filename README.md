@@ -38,7 +38,9 @@ Validate with `docker compose config --quiet` and build with `docker compose bui
 
 ## Release
 
-Use the [release notes](https://github.com/willtho89/device-portal/releases) for Linux amd64 image digests. Pin the verified digest for both services. The v0.0.3 tag workflow requires successful main CI and an unchanged main revision. It preserves v0.0.2 and never deploys to a host.
+Use the [release notes](https://github.com/willtho89/device-portal/releases) for Linux amd64 image digests. Pin the verified digest for both services. The release tag workflow requires successful main CI and an unchanged main revision. It preserves the previous image and never deploys to a host.
+
+The UI and publication workflow read the version from `package.json`. Use `npm version --no-git-tag-version` with the desired version to synchronize the generated lockfile. Update `docs/RELEASE.md` and preserve the generated image reference in published notes. The workflow verifies the previous tag, ancestry, release metadata, registry digests and image labels against a fixed baseline. Only the repository owner can initiate publication. Only a matching stable `vMAJOR.MINOR.PATCH` tag newer than the latest release can publish.
 
 ### Optional WGPortal integration
 

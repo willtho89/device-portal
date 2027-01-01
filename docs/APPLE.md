@@ -35,7 +35,7 @@ The owner can POST to /devices/:id/complete with the existing session, origin an
 
 The strict DNS generator uses the existing device tag and configured HTTPS resolver. It does not probe DNS reachability. Verify the resolver in the target network. The existing password-protected mTLS identity and approved WireGuard peer are read without provisioning. Both VPN configurations share this peer. The local tunnel retains On Demand and full remains manual. Manual imports use the existing sealed configuration and cannot prove live peer status. A failed component, pause, revoked grant or signing error prevents delivery. The HA Companion identity is excluded and must be imported separately as a .p12 in Companion.
 
-The first eligible request stores five independent public UUIDs in completeProfile. Keep this metadata across updates. Increment completeVersion in src/apple-complete.js for template revisions. The revision in the downloaded profile name is independent of individual credential changes, the application release and Apple PayloadVersion (always 1). Preserve the signing identity and profile identifiers. Individual downloads remain available.
+The first eligible request stores five independent public UUIDs in completeProfile. Keep this metadata across updates. Apple PayloadVersion stays at 1 independently of the portal release. Preserve the signing identity and profile identifiers. Individual downloads remain available.
 
 ### Physical acceptance still required
 
