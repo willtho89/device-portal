@@ -2,7 +2,7 @@ name: CI
 on:
   push:
     branches: ["**"]
-    tags: ["v0.0.2"]
+    tags: ["v0.0.3"]
   pull_request:
 permissions:
   contents: read
@@ -59,7 +59,7 @@ jobs:
           docker exec portal-ci node --input-type=module -e 'import {profileSigner} from "./src/signing.js"; profileSigner("self-signed","/data/test-signer")("<plist/>")'
   publish:
     needs: verify
-    if: github.event_name == 'push' && github.repository == 'willtho89/device-portal' && github.ref == 'refs/tags/v0.0.2' && github.event.repository.default_branch == 'main' && github.event.created && !github.event.forced
+    if: github.event_name == 'push' && github.repository == 'willtho89/device-portal' && github.ref == 'refs/tags/v0.0.3' && github.event.repository.default_branch == 'main' && github.event.created && !github.event.forced
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -68,7 +68,7 @@ jobs:
       actions: read
     concurrency: device-portal-release
     env:
-      PREVIOUS_DIGEST: sha256:458cc7372004a7842503a2538e532e9a278d7f4abdabbabef76e1f8a4ed8c084
+      PREVIOUS_DIGEST: sha256:8bbe3280f3ec488da8efef5f02ab132213b34c30d8984e49f7228eac7e945904
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -78,20 +78,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(node -p "require('./package.json').version")" = 0.0.2
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.0.2" --jq .object.sha)" = "$GITHUB_SHA"
+          test "$(node -p "require('./package.json').version")" = 0.0.3
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.0.3" --jq .object.sha)" = "$GITHUB_SHA"
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.0.1" --jq .object.sha)" = 4fb3366a21b7c4233b0487fffd2a58a3f5ac304c
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.0.2" --jq .object.sha)" = 6a1db68c5d1926660369fb6a0e808cbbfa1c898c
           gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA" | jq -e --arg sha "$GITHUB_SHA" '.workflow_runs[0] | .head_sha == $sha and .head_branch == "main" and .status == "completed" and .conclusion == "success"' >/dev/null
-          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --slurp | jq -e 'add | (any(.[]; .tag_name == "v0.0.1")) and (all(.[]; .tag_name != "v0.0.2"))' >/dev/null
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --slurp | jq -e 'add | (any(.[]; .tag_name == "v0.0.2")) and (all(.[]; .tag_name != "v0.0.3"))' >/dev/null
           node scripts/registry.js
       - name: Build and verify release image
         run: |
           set -euo pipefail
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           echo "IMAGE=$image" >> "$GITHUB_ENV"
-          docker build --provenance=false --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --label "org.opencontainers.image.revision=$GITHUB_SHA" --label org.opencontainers.image.version=0.0.2 -t "$image:0.0.2" .
-          docker run -d --name release-test --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /data:uid=1000,gid=1000,mode=0700 -p 127.0.0.1:18081:8080 "$image:0.0.2"
+          docker build --provenance=false --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --label "org.opencontainers.image.revision=$GITHUB_SHA" --label org.opencontainers.image.version=0.0.3 -t "$image:0.0.3" .
+          docker run -d --name release-test --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /data:uid=1000,gid=1000,mode=0700 -p 127.0.0.1:18081:8080 "$image:0.0.3"
           trap 'docker rm -f release-test' EXIT
           curl --retry 5 --retry-all-errors --connect-timeout 2 --max-time 5 --retry-delay 1 -fsS http://127.0.0.1:18081/healthz -o "$RUNNER_TEMP/health.json"
           grep -F '"ok":true' "$RUNNER_TEMP/health.json"
@@ -112,23 +112,23 @@ jobs:
           jq -cn '{Username:env.GITHUB_ACTOR,Secret:env.GH_TOKEN}'
           HELPER
           chmod 700 "$DOCKER_CONFIG/docker-credential-portal"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.0.2" --jq .object.sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.0.3" --jq .object.sha)" = "$GITHUB_SHA"
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.0.1" --jq .object.sha)" = 4fb3366a21b7c4233b0487fffd2a58a3f5ac304c
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.0.2" --jq .object.sha)" = 6a1db68c5d1926660369fb6a0e808cbbfa1c898c
           gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA" | jq -e --arg sha "$GITHUB_SHA" '.workflow_runs[0] | .head_sha == $sha and .head_branch == "main" and .status == "completed" and .conclusion == "success"' >/dev/null
-          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --slurp | jq -e 'add | (any(.[]; .tag_name == "v0.0.1")) and (all(.[]; .tag_name != "v0.0.2"))' >/dev/null
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --slurp | jq -e 'add | (any(.[]; .tag_name == "v0.0.2")) and (all(.[]; .tag_name != "v0.0.3"))' >/dev/null
           node scripts/registry.js
-          docker push "$IMAGE:0.0.2"
-          docker tag "$IMAGE:0.0.2" "$IMAGE:latest"
+          docker push "$IMAGE:0.0.3"
+          docker tag "$IMAGE:0.0.3" "$IMAGE:latest"
           docker push "$IMAGE:latest"
-          digest=$(docker pull "$IMAGE:0.0.2" | sed -n 's/^Digest: //p')
+          digest=$(docker pull "$IMAGE:0.0.3" | sed -n 's/^Digest: //p')
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
           test "$digest" = "$(docker pull "$IMAGE:latest" | sed -n 's/^Digest: //p')"
           docker pull "$IMAGE@$digest"
           revision=$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$IMAGE@$digest")
           test "$revision" = "$GITHUB_SHA"
           echo "Verified $IMAGE@$digest revision $revision"
-          test "$(docker pull "$IMAGE:0.0.1" | sed -n 's/^Digest: //p')" = "$PREVIOUS_DIGEST"
-          notes="Device Portal 0.0.2 adds opt-in WGPortal v2.4.0 support for new approvals, encrypted owner-bound profiles, verified revocation and an isolated broker. Existing manual records remain manual. Review docs/WGPORTAL.md before enabling. Use $IMAGE@$digest for both services (tags 0.0.2 and latest, revision $GITHUB_SHA). No deployment is performed."
-          gh release create v0.0.2 --verify-tag --title "Device Portal 0.0.2" --notes "$notes"
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v0.0.2" | jq -e --arg digest "$digest" '.tag_name == "v0.0.2" and (.body | contains($digest)) and (.draft == false)' >/dev/null
+          test "$(docker pull "$IMAGE:0.0.2" | sed -n 's/^Digest: //p')" = "$PREVIOUS_DIGEST"
+          notes="$(cat docs/RELEASE-0.0.3.md)"$'\n\n'"Verified Linux amd64 image for both services: $IMAGE@$digest (tags 0.0.3 and latest, revision $GITHUB_SHA). No deployment is performed."
+          gh release create v0.0.3 --verify-tag --title "Device Portal 0.0.3" --notes "$notes"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v0.0.3" | jq -e --arg digest "$digest" '.tag_name == "v0.0.3" and (.body | contains($digest)) and (.draft == false)' >/dev/null

@@ -18,7 +18,15 @@ export function createLifecycle({
     try {
       for (const k of services) {
         const state = d[k];
-        if (state.status === "revoked") continue;
+        // A lost creation response can leave a broker reservation without a remote ID.
+        const reconcileReservation =
+          k === "wg" &&
+          state.provider === "wgportal" &&
+          state.publicKey &&
+          !state.remote &&
+          !state.retirementVerified &&
+          (d.revoking || state.blocked);
+        if (state.status === "revoked" && !reconcileReservation) continue;
         const retiring = d.revoking || (k === "wg" && state.blocked);
         if (k === "wg" && state.manual) {
           if (retiring) {
@@ -51,7 +59,12 @@ export function createLifecycle({
           }
           continue;
         }
-        if (retiring && !state.pending && !state.remote) {
+        if (
+          retiring &&
+          !state.pending &&
+          !state.remote &&
+          !reconcileReservation
+        ) {
           state.status = "revoked";
           save(d);
           continue;
@@ -80,6 +93,13 @@ export function createLifecycle({
               delete state.replacing;
             }
           }
+          if (
+            retiring &&
+            k === "wg" &&
+            state.provider === "wgportal" &&
+            !state.remote
+          )
+            state.retirementVerified = true;
           state.pending = false;
           state.status = retiring ? "revoked" : "ready";
         } catch (e) {

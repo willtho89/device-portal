@@ -40,7 +40,7 @@ test("manual OIDC-only workflow binds one encrypted export, isolates owners and 
   const [a, b] = devices();
   for (const d of [a, b]) await post(grant(d.id), {}, "admin").expect(303);
   const [first, second] = devices();
-  const admin = (await get("admin")).text;
+  const admin = (await get("admin", "/admin")).text;
   assert.match(admin, /Peer separat in wg-easy deaktivieren/);
   assert.match(
     (await get("alice")).text,
@@ -82,7 +82,7 @@ test("manual OIDC-only workflow binds one encrypted export, isolates owners and 
   const log = JSON.stringify([
     devices(),
     db.prepare("SELECT * FROM audit").all(),
-    (await get("admin")).text,
+    (await get("admin", "/admin")).text,
   ]);
   for (const x of [privateValue, good, native.match(/PresharedKey = (.*)/)[1]])
     assert.ok(!log.includes(x));
@@ -114,10 +114,13 @@ test("manual OIDC-only workflow binds one encrypted export, isolates owners and 
   assert.equal(devices()[0].wg.status, "manual-revoke");
   assert.equal(devices()[0].wg.envelope, undefined);
   assert.match(
-    (await get("admin")).text,
+    (await get("admin", "/admin")).text,
     /manueller Widerruf in wg-easy ausstehend/,
   );
   await post(root + "wg", homeFile).expect(403);
+  await post(root + "delete", { confirm: "Phone", permanent: "yes" })
+    .expect(409)
+    .expect(/wg-easy/);
   const confirm = grant(a.id).replace(/grant$/, "confirm");
   await post(confirm, { confirm: first.wg.name, disabled: "yes" }).expect(403);
   await post(
@@ -131,8 +134,16 @@ test("manual OIDC-only workflow binds one encrypted export, isolates owners and 
     "admin",
   ).expect(303);
   assert.equal(devices()[0].wg.status, "revoked");
-  assert.match((await get("admin")).text, /Sperre manuell bestätigt/);
+  assert.match((await get("admin", "/admin")).text, /Sperre manuell bestätigt/);
   await upload(second).expect(400);
+  await post(root + "delete", { confirm: "Phone", permanent: "yes" }).expect(
+    303,
+  );
+  await upload(second).expect(400);
+  assert.equal(
+    db.prepare("SELECT count(*) AS n FROM retired_peers").get().n,
+    4,
+  );
   assert.equal(remote, 0);
 });
 test("deployment routes cover direct AdGuard or router DNS and keep IPv6 in the full tunnel", () => {

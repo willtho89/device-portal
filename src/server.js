@@ -36,7 +36,7 @@ export function application({
   const site = origin(env.PUBLIC_URL ?? "https://profile.example.org");
   const busy = new Set();
   const { sql, audit, get, save, paused } = createStore(db);
-  app.get("/", (r, s, next) => {
+  app.get(["/", "/admin"], (r, s, next) => {
     const sid = parseCookie(r.headers.cookie || "")[cookie];
     if (sessions.get(sid)?.until > Date.now()) s.locals.nonce = token();
     next();
@@ -66,7 +66,8 @@ export function application({
     s.type("application/javascript").send(script),
   );
   app.get("/style.css", (r, s) =>
-    s.sendFile(fileURLToPath(new URL("../assets/style.css", import.meta.url)), {
+    s.sendFile("style.css", {
+      root: fileURLToPath(new URL("../assets/", import.meta.url)),
       cacheControl: false,
     }),
   );

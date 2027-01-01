@@ -12,7 +12,7 @@ export async function checkTags(request, repository, authorization, expected) {
     throw Error("Registry authentication failed: " + response.status);
   const { token } = await response.json();
   if (!token) throw Error("Missing registry token");
-  for (const tag of ["0.0.1", "latest", "0.0.2"]) {
+  for (const tag of ["0.0.2", "latest", "0.0.3"]) {
     const result = await request(
       endpoint + "v2/" + repository + "/manifests/" + tag,
       {
@@ -26,7 +26,7 @@ export async function checkTags(request, repository, authorization, expected) {
       },
     );
     const matches =
-      expected && tag !== "0.0.2"
+      expected && tag !== "0.0.3"
         ? result.status === 200 &&
           result.headers.get("docker-content-digest") === expected
         : result.status === 404;

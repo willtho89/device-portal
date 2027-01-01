@@ -57,7 +57,7 @@ export function registerAdmin({
         audit(r, "tls.reissue", d.id + " " + old);
       }
       await synchronize(r, d, ["tls"]);
-      return s.redirect(303, "/");
+      return s.redirect(303, "/admin");
     } finally {
       busy.delete(d.id);
     }
@@ -73,7 +73,7 @@ export function registerAdmin({
       sql("INSERT OR IGNORE INTO paused VALUES(?)").run(k);
     else sql("DELETE FROM paused WHERE kind=?").run(k);
     audit(r, r.body.mode, k);
-    s.redirect(303, "/");
+    s.redirect(303, "/admin");
   });
   app.post("/admin/keys", (r, s) => {
     const { device, scope, days } = r.body;
@@ -100,6 +100,6 @@ export function registerAdmin({
     if (!sql("UPDATE keys SET revoked=1 WHERE id=?").run(r.params.id).changes)
       return s.sendStatus(404);
     audit(r, "key.revoke", r.params.id);
-    s.redirect(303, "/");
+    s.redirect(303, "/admin");
   });
 }

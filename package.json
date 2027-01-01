@@ -1,6 +1,6 @@
 {
   "name": "device-portal",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "scripts": {
     "start": "node src/server.js",
     "build": "node scripts/build.js",
@@ -14,6 +14,7 @@
   "dependencies": {
     "cookie": "^2.0.2",
     "express": "^5.3.0",
+    "fflate": "0.8.4",
     "helmet": "^9.0.0",
     "ipaddr.js": "2.5.0",
     "openid-client": "^6.9.1",

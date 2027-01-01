@@ -21,7 +21,7 @@ test("isolated devices, idempotent submission, unique Apple payloads and partial
   assert.equal(a.dns.status, "ready");
   assert.ok((await get("alice")).text.includes("A &amp; &lt;B&gt;"));
   assert.ok(!(await get("bob")).text.includes(a.id));
-  assert.ok((await get("admin")).text.includes(a.id));
+  assert.ok((await get("admin", "/admin")).text.includes(a.id));
   const root = "/devices/" + a.id + "/";
   for (const action of ["wg", "dns", "tls", "password", "revoke", "retry"])
     await post(root + action, {}, "bob").expect(404);
@@ -187,7 +187,7 @@ test("on-demand password requires the owner, active access, Origin, CSRF and a s
   assert.ok(!page.text.includes(secret));
   assert.ok(page.text.includes('data-password-url="' + path + '"'));
   assert.ok(!page.text.includes('action="' + path + '"'));
-  assert.ok(!(await get("admin")).text.includes("data-password-url"));
+  assert.ok(!(await get("admin", "/admin")).text.includes("data-password-url"));
   assert.match(page.text, /<code hidden dir="ltr"><\/code>/);
   const [, nonce, integrity] = page.text.match(
     /<script nonce="([^"]+)" integrity="([^"]+)" defer src="\/password.js"><\/script>/,
@@ -279,4 +279,25 @@ test("deployment settings preserve both Apple identifiers and escape UI text", a
       html.includes("Example &amp; Co") &&
       !html.includes("<Home>"),
   );
+});
+
+test("pausing mTLS before a delayed response prevents delivery", async () => {
+  for (const action of ["tls", "tls-profile", "password"]) {
+    const started = Promise.withResolvers();
+    const response = Promise.withResolvers();
+    const { post, create, devices } = fixture(async (k, d, a) => {
+      if (a === "ensure") return 9;
+      started.resolve();
+      return response.promise;
+    });
+    await create();
+    const pending = post("/devices/" + devices()[0].id + "/" + action)
+      .set("X-Portal-Request", "password")
+      .expect(403)
+      .then((r) => r);
+    await started.promise;
+    await post("/admin/services/tls", { mode: "pause" }, "admin").expect(303);
+    response.resolve(Buffer.from("fixture"));
+    await pending;
+  }
 });

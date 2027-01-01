@@ -167,7 +167,7 @@ test("one approved peer serves two owner-only files and matching local QR codes,
   assert.match(page, /HomeWiFi/);
   assert.match(page, /On-Demand bei Heim wieder einschalten/);
   assert.doesNotMatch(page, /data:image|PrivateKey/);
-  assert.doesNotMatch((await get("admin")).text, /QR-Code anzeigen/);
+  assert.doesNotMatch((await get("admin", "/admin")).text, /QR-Code anzeigen/);
   await post(url, {}).expect(400);
   await post(url, { ...homeFile, mode: "custom" }).expect(400);
   await post(url, { ...homeFile, format: "qr", csrf: "bad" }).expect(403);

@@ -32,7 +32,7 @@ export function registerWireGuardAdmin({
       state.attested = true;
       save(d);
       audit(r, "wg.manual.attested", d.id);
-      return s.redirect(303, "/");
+      return s.redirect(303, "/admin");
     }
     if (d.revoking || state.status === "revoked") return s.sendStatus(409);
     if (r.params.operation === "import") {
@@ -69,7 +69,7 @@ export function registerWireGuardAdmin({
         state.status = "ready";
         save(d);
         audit(r, "wg.manual.import", d.id);
-        return s.redirect(303, "/");
+        return s.redirect(303, "/admin");
       } catch {
         audit(r, "wg.manual.rejected", d.id);
         return s
@@ -114,6 +114,6 @@ export function registerWireGuardAdmin({
     save(d);
     audit(r, "wg." + r.params.operation, d.id);
     await synchronize(r, d, ["wg"]);
-    s.redirect(303, "/");
+    s.redirect(303, "/admin");
   });
 }
