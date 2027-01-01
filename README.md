@@ -38,3 +38,7 @@ Validate with `docker compose config --quiet` and build with `docker compose bui
 ## Release
 
 Use [v0.0.1](https://github.com/willtho89/device-portal/releases/tag/v0.0.1) for the Linux amd64 image and its verified digest. The version and latest tags point to the same image. Pin the digest for reproducibility. Ordinary pushes and pull requests only verify the project. The one-time initial release replacement requires the exact archived predecessor, matching registry digests and a verified root commit. CI never deploys to a host.
+
+### Optional WGPortal integration
+
+For new approvals against WGPortal v2.4.0, use the [isolated broker and cutover checklist](docs/WGPORTAL.md). Existing manual records remain manual.

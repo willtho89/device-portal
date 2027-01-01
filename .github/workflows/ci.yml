@@ -31,6 +31,18 @@ jobs:
           HA_VAULT_USER_ID: "2"
           HA_EXPORT_DIR: /tmp/export
           HA_ACK_DIR: /tmp/ack
+      - run: docker compose -f compose.yaml -f compose.wgportal.yaml config --quiet
+        env:
+          OIDC_ISSUER: https://id.example/application/o/portal/
+          OIDC_CLIENT_ID: portal
+          WGP_INTERFACE: wg0
+          WGP_USER: service
+          WGP_URL: https://vpn-admin.example
+          WGP_SECRETS_DIR: /tmp/broker-only
+          WG_HOME_CIDRS: 192.168.10.0/24
+          WG_TUNNEL_DNS: 192.168.10.53
+          WG_ENDPOINT: vpn.example:51820
+          WG_SERVER_PUBLIC_KEY: placeholder
       - run: docker build -t portal-ci .
       - name: Smoke test the read-only container
         run: |
