@@ -1,0 +1,18 @@
+services:
+  portal:
+    environment:
+      HA_ENABLED: "true"
+      HA_VAULT_URL: ${HA_VAULT_URL:?Set the dedicated VaulTLS HTTPS origin}
+      HA_VAULT_USER_ID: ${HA_VAULT_USER_ID:?Set the dedicated administrator ID}
+    volumes:
+      - type: bind
+        source: ${HA_EXPORT_DIR:?Set the dedicated export directory}
+        target: /ha-export
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${HA_ACK_DIR:?Set the consumer acknowledgement directory}
+        target: /ha-ack
+        read_only: true
+        bind:
+          create_host_path: false

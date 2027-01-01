@@ -1,0 +1,39 @@
+services:
+  portal:
+    build: .
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports: ["127.0.0.1:8080:8080"]
+    volumes:
+      - portal-data:/data
+      - type: bind
+        source: ${SECRETS_DIR:-./secrets}
+        target: /run/secrets
+        read_only: true
+        bind:
+          create_host_path: false
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL:-https://profile.example.org}
+      OIDC_ISSUER: ${OIDC_ISSUER:?Set the exact Authentik issuer}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:?Set the OIDC client ID}
+      ADMIN_GROUP: ${ADMIN_GROUP:-}
+      DOH_URL: ${DOH_URL:-https://adguard.example.org}
+      PROFILE_SIGNING: ${PROFILE_SIGNING:-off}
+      PROFILE_PREFIX: ${PROFILE_PREFIX:-org.example}
+      PROFILE_BRAND: ${PROFILE_BRAND:-example.org}
+      WG_HOME_SSID: ${WG_HOME_SSID:-HomeWiFi}
+      WG_AUTH: ${WG_AUTH:-oauth}
+      WG_URL: ${WG_URL:-}
+      WG_HOME_CIDRS: ${WG_HOME_CIDRS:-}
+      WG_TUNNEL_DNS: ${WG_TUNNEL_DNS:-}
+      WG_ENDPOINT: ${WG_ENDPOINT:-}
+      WG_MTU: ${WG_MTU:-}
+      WG_SERVER_PUBLIC_KEY: ${WG_SERVER_PUBLIC_KEY:-}
+      TLS_URL: ${TLS_URL:-}
+      TLS_USER_ID: ${TLS_USER_ID:-}
+      TLS_CA_ID: ${TLS_CA_ID:-}
+volumes:
+  portal-data:

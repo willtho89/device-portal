@@ -1,0 +1,13 @@
+**
+!package.json
+!package-lock.json
+!src/
+src/**
+!src/*.js
+!assets/
+assets/**
+!assets/password.js
+!assets/style.css
+!scripts/
+scripts/**
+!scripts/reconcile.js

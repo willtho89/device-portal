@@ -1,0 +1,35 @@
+{
+  "name": "device-portal",
+  "version": "0.0.1",
+  "scripts": {
+    "start": "node src/server.js",
+    "build": "node scripts/build.js",
+    "lint": "eslint .",
+    "format:check": "prettier --check .",
+    "test": "node --test",
+    "scan": "node scripts/scan.js",
+    "check": "npm run format:check && npm run lint && npm run build && npm test && npm run scan"
+  },
+  "type": "module",
+  "dependencies": {
+    "cookie": "^2.0.2",
+    "express": "^5.3.0",
+    "helmet": "^9.0.0",
+    "ipaddr.js": "2.5.0",
+    "openid-client": "^6.9.1",
+    "plist": "^6.0.5",
+    "qrcode": "1.5.4"
+  },
+  "private": true,
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "jose": "^6.3.1",
+    "jsqr": "1.4.0",
+    "pngjs": "7.0.0",
+    "prettier": "^3.10.3",
+    "supertest": "^7.3.2",
+    "yaml": "^2.9.1"
+  }
+}
